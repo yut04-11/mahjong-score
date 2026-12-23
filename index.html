@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>麻雀支援</title>
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="麻雀支援">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--bg:#141414;--panel:#1e1e1e;--panel2:#2a2a2a;--line:#363636;--text:#e8e6e3;--sub:#9a958f;--accent:#d97757;--amber:#f0a840;--bad:#ef6b6b;--good:#6cc492}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+button{touch-action:manipulation} /* 同じ牌を続けて押したときに画面が拡大されないように */
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif;font-size:16px;padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:12px 14px;font-weight:700}
+header .sub{color:var(--sub);font-weight:400;font-size:13px;margin-left:8px}
+main{padding:12px;max-width:560px;margin:0 auto}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;height:56px;background:none;border:none;color:var(--sub);font-size:15px}
+nav button.on{color:var(--amber);font-weight:700}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+h2{font-size:14px;color:var(--amber);margin:0 0 10px}
+.btn{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:15px;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.btn.on{background:var(--amber);border-color:var(--amber);color:#1a1a1a;font-weight:700}
+.btn.danger{border-color:var(--bad);color:var(--bad)}
+.btn.small{min-height:36px;padding:0 10px;font-size:14px}
+.btn:disabled{opacity:.3}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row+.row{margin-top:8px}
+.wide{flex:1}
+.note{color:var(--sub);font-size:13px;margin-top:8px}
+.err{color:var(--bad);font-size:14px;margin-top:8px}
+.warn{color:var(--bad);font-weight:700}
+.plus{color:var(--good)}.minus{color:var(--bad)}
+.players{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.player{background:var(--panel2);border:2px solid var(--line);border-radius:10px;padding:10px;text-align:left;color:var(--text);min-height:76px;cursor:pointer}
+.player.oya{border-color:var(--accent)}
+.player .wind{display:inline-block;width:24px;height:24px;line-height:24px;text-align:center;border-radius:4px;background:#3a3a3a;font-size:14px;margin-right:6px}
+.player.oya .wind{background:var(--accent);color:#fff}
+.player .pts{font-size:22px;font-weight:700;margin-top:6px;font-variant-numeric:tabular-nums}
+.big{font-size:20px;font-weight:700}
+.tiles{display:flex;flex-wrap:wrap;gap:4px;align-items:flex-end}
+.tile{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:32px;height:44px;padding:0;background:#f4f1ea;border:2px solid #f4f1ea;border-radius:5px;font-weight:700;font-size:17px;line-height:1;font-family:inherit;cursor:pointer}
+.tile small{font-size:10px;font-weight:400;margin-top:2px}
+.tile.m{color:#b3261e}.tile.p{color:#1f4e9c}.tile.s{color:#1d6b3a}.tile.z{color:#222}.tile.z.g{color:#1d6b3a}.tile.z.r{color:#b3261e}
+.tile.win{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber)}
+.tile:disabled{opacity:.25}
+.panel{display:grid;grid-template-columns:repeat(9,1fr);gap:4px}
+.panel .tile{width:100%;height:46px}
+.meld{display:inline-flex;gap:2px;padding:3px;border:1px dashed var(--sub);border-radius:6px;align-items:center;cursor:pointer;background:none}
+.meld .lbl{font-size:11px;color:var(--sub);margin-right:2px;writing-mode:vertical-rl}
+.counter{display:flex;align-items:center;gap:6px;background:var(--panel2);border-radius:8px;padding:4px 8px}
+.counter .v{min-width:20px;text-align:center;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--sub);font-weight:400}
+.round{display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px;color:var(--text);font-size:14px;cursor:pointer}
+.round .deltas{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;font-variant-numeric:tabular-nums}
+input[type=text],input[type=number]{height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:16px;padding:0 10px;width:100%}
+input.num{width:96px}
+label.chk{display:flex;align-items:center;gap:8px;min-height:44px}
+label.chk input{width:22px;height:22px;accent-color:var(--accent)}
+.result .yaku{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)}
+.sticky-actions{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px;margin-top:12px}
+.sticky-actions .btn{flex:1}
+.sticky-actions .btn:disabled{opacity:1;background:#3a2a24;border-color:#3a2a24;color:#8a8580} /* 半透明だと後ろの文字と重なるため */
+</style>
+</head>
+<body>
+<header id="header">麻雀支援</header>
+<main id="main"></main>
+<nav id="nav">
+  <button data-a="tab" data-v="game">対局</button>
+  <button data-a="tab" data-v="score">スコア</button>
+  <button data-a="tab" data-v="settings">設定</button>
+</nav>
+<script>
+'use strict';
+/* =====================================================================
+   計算部分（画面と分けてある。コンソールから window.MJ で呼べる）
+   牌の番号: 0-8 萬子1-9 / 9-17 筒子1-9 / 18-26 索子1-9 / 27-33 東南西北白發中
+   ===================================================================== */
+const SUIT_CHARS = ['萬', '筒', '索'];
+const HONOR_CHARS = ['東', '南', '西', '北', '白', '發', '中'];
+const WIND_CHARS = ['東', '南', '西', '北'];
+const TILE_KINDS = 34;
+const MAX_COPIES = 4;
+const HAND_SIZE = 14;
+const GREEN_TILES = new Set([19, 20, 21, 23, 25, 32]); // 2s 3s 4s 6s 8s 發
+const YAOCHU_TILES = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+const MANGAN_BASE = 2000;
+const YAKUMAN_BASE = 8000;
+const RIICHI_STICK = 1000;
+const NOTEN_TOTAL = 3000;
+const HONBA_RON = 300;
+const HONBA_TSUMO_EACH = 100;
+
+const isHonor = t => t >= 27;
+const isYaochu = t => t >= 27 || t % 9 === 0 || t % 9 === 8;
+const isDragon = t => t >= 31;
+const isWind = t => t >= 27 && t <= 30;
+const ceil100 = x => Math.ceil(x / 100) * 100;
+
+/** "123m456p11z" のような文字列を牌の番号の配列にする（テスト用） */
+function parseTiles(text) {
+  const offsets = { m: 0, p: 9, s: 18, z: 27 };
+  const tiles = [];
+  let digits = [];
+  for (const ch of text.replace(/\s/g, '')) {
+    if (/[1-9]/.test(ch)) { digits.push(Number(ch)); continue; }
+    if (!(ch in offsets)) throw new Error('読めない文字: ' + ch);
+    digits.forEach(d => tiles.push(offsets[ch] + d - 1));
+    digits = [];
+  }
+  if (digits.length) throw new Error('種類（m/p/s/z）のない数字があります');
+  return tiles;
+}
+
+function countsOf(tiles) {
+  const counts = new Array(TILE_KINDS).fill(0);
+  tiles.forEach(t => counts[t]++);
+  return counts;
+}
+
+/* ---------- 手の分解 ---------- */
+// 一番小さい牌から刻子・順子を取っていくので、取りうる分解をすべて列挙できる
+function decomposeSets(counts, need, current, out) {
+  let i = 0;
+  while (i < TILE_KINDS && counts[i] === 0) i++;
+  if (i === TILE_KINDS) { if (need === 0) out.push(current.slice()); return; }
+  if (need === 0) return;
+  if (counts[i] >= 3) {
+    counts[i] -= 3; current.push({ type: 'trip', tile: i });
+    decomposeSets(counts, need - 1, current, out);
+    current.pop(); counts[i] += 3;
+  }
+  if (i < 27 && i % 9 <= 6 && counts[i + 1] > 0 && counts[i + 2] > 0) {
+    counts[i]--; counts[i + 1]--; counts[i + 2]--; current.push({ type: 'seq', tile: i });
+    decomposeSets(counts, need - 1, current, out);
+    current.pop(); counts[i]++; counts[i + 1]++; counts[i + 2]++;
+  }
+}
+
+function standardDecomps(counts, need) {
+  const result = [];
+  for (let p = 0; p < TILE_KINDS; p++) {
+    if (counts[p] < 2) continue;
+    counts[p] -= 2;
+    const setsList = [];
+    decomposeSets(counts, need, [], setsList);
+    setsList.forEach(sets => result.push({ pair: p, sets }));
+    counts[p] += 2;
+  }
+  return result;
+}
+
+/** 分解の中で、上がり牌がどのブロックで完成したかの候補（待ちの形） */
+function waitChoices(decomp, winTile) {
+  const choices = [];
+  if (decomp.pair === winTile) choices.push({ wait: 'tanki', index: -1 });
+  decomp.sets.forEach((s, i) => {
+    if (s.type === 'trip' && s.tile === winTile) choices.push({ wait: 'shanpon', index: i });
+    if (s.type === 'seq' && winTile >= s.tile && winTile <= s.tile + 2) {
+      const pos = winTile - s.tile;
+      let wait;
+      if (pos === 1) wait = 'kanchan';
+      else if (pos === 0) wait = s.tile % 9 === 6 ? 'penchan' : 'ryanmen';
+      else wait = s.tile % 9 === 0 ? 'penchan' : 'ryanmen';
+      choices.push({ wait, index: i });
+    }
+  });
+  return choices;
+}
+
+function meldBlock(meld) {
+  switch (meld.type) {
+    case 'chi': return { type: 'seq', tile: meld.tile, concealed: false, kan: false };
+    case 'pon': return { type: 'trip', tile: meld.tile, concealed: false, kan: false };
+    case 'minkan': return { type: 'trip', tile: meld.tile, concealed: false, kan: true };
+    case 'ankan': return { type: 'trip', tile: meld.tile, concealed: true, kan: true };
+    default: throw new Error('不明な鳴き: ' + meld.type);
+  }
+}
+
+/* ---------- 役 ---------- */
+function addSituationalYaku(ctx, add) {
+  const f = ctx.flags;
+  if (f.doubleRiichi) add('ダブル立直', 2);
+  else if (ctx.riichi) add('立直', 1);
+  if (f.ippatsu) add('一発', 1);
+  if (ctx.menzen && ctx.tsumo) add('門前清自摸和', 1);
+  if (f.haitei) add('海底摸月', 1);
+  if (f.houtei) add('河底撈魚', 1);
+  if (f.rinshan) add('嶺上開花', 1);
+  if (f.chankan) add('槍槓', 1);
+}
+
+function addSituationalYakuman(ctx, yakuman) {
+  if (ctx.flags.tenhou) yakuman.push({ name: '天和', mult: 1 });
+  if (ctx.flags.chiihou) yakuman.push({ name: '地和', mult: 1 });
+}
+
+function addFlushYaku(allTiles, menzen, add) {
+  const suits = new Set(allTiles.filter(t => !isHonor(t)).map(t => Math.floor(t / 9)));
+  if (suits.size !== 1) return;
+  if (allTiles.some(isHonor)) add('混一色', menzen ? 3 : 2);
+  else add('清一色', menzen ? 6 : 5);
+}
+
+function checkChuuren(ctx, counts) {
+  if (ctx.melds.length) return null;
+  const pattern = [3, 1, 1, 1, 1, 1, 1, 1, 3];
+  for (let s = 0; s < 3; s++) {
+    const c = counts.slice(s * 9, s * 9 + 9);
+    if (c.reduce((a, b) => a + b, 0) !== HAND_SIZE) continue;
+    if (c.some((v, i) => v < pattern[i])) continue;
+    const w = ctx.winTile - s * 9;
+    const junsei = c[w] - 1 === pattern[w];
+    return junsei
+      ? { name: '純正九蓮宝燈', mult: ctx.doubleYakuman ? 2 : 1 }
+      : { name: '九蓮宝燈', mult: 1 };
+  }
+  return null;
+}
+
+function evalStandard(ctx, decomp, choice, counts) {
+  // ロンで完成した刻子は明刻として扱う
+  const blocks = decomp.sets.map((s, i) => ({
+    type: s.type, tile: s.tile, kan: false,
+    concealed: !(s.type === 'trip' && i === choice.index && !ctx.tsumo),
+  }));
+  ctx.melds.forEach(m => blocks.push(meldBlock(m)));
+  const pair = decomp.pair;
+  const wait = choice.wait;
+  const trips = blocks.filter(b => b.type === 'trip');
+  const seqs = blocks.filter(b => b.type === 'seq');
+  const allTiles = [pair, pair];
+  blocks.forEach(b => {
+    if (b.type === 'seq') allTiles.push(b.tile, b.tile + 1, b.tile + 2);
+    else allTiles.push(b.tile, b.tile, b.tile);
+  });
+  const ankou = trips.filter(b => b.concealed).length;
+  const kans = trips.filter(b => b.kan).length;
+  const dragonTrips = trips.filter(b => isDragon(b.tile)).length;
+  const windTrips = trips.filter(b => isWind(b.tile)).length;
+  const dbl = ctx.doubleYakuman;
+
+  const yakuman = [];
+  addSituationalYakuman(ctx, yakuman);
+  if (ankou === 4) yakuman.push(wait === 'tanki' ? { name: '四暗刻単騎', mult: dbl ? 2 : 1 } : { name: '四暗刻', mult: 1 });
+  if (dragonTrips === 3) yakuman.push({ name: '大三元', mult: 1 });
+  if (windTrips === 4) yakuman.push({ name: '大四喜', mult: dbl ? 2 : 1 });
+  else if (windTrips === 3 && isWind(pair)) yakuman.push({ name: '小四喜', mult: 1 });
+  if (allTiles.every(isHonor)) yakuman.push({ name: '字一色', mult: 1 });
+  if (allTiles.every(t => GREEN_TILES.has(t))) yakuman.push({ name: '緑一色', mult: 1 });
+  if (allTiles.every(t => !isHonor(t) && isYaochu(t))) yakuman.push({ name: '清老頭', mult: 1 });
+  if (kans === 4) yakuman.push({ name: '四槓子', mult: 1 });
+  const chuuren = checkChuuren(ctx, counts);
+  if (chuuren) yakuman.push(chuuren);
+
+  const menzen = ctx.menzen;
+  const yaku = [];
+  const add = (name, han) => yaku.push({ name, han });
+  addSituationalYaku(ctx, add);
+  const isYakuhai = t => isDragon(t) || t === ctx.roundWind || t === ctx.seatWind;
+  const pinfu = menzen && seqs.length === 4 && !isYakuhai(pair) && wait === 'ryanmen';
+  if (pinfu) add('平和', 1);
+  if (allTiles.every(t => !isYaochu(t))) add('断么九', 1);
+  if (menzen) {
+    const seqCount = {};
+    seqs.forEach(b => { seqCount[b.tile] = (seqCount[b.tile] || 0) + 1; });
+    const peiko = Object.values(seqCount).reduce((a, v) => a + Math.floor(v / 2), 0);
+    if (peiko >= 2) add('二盃口', 3);
+    else if (peiko === 1) add('一盃口', 1);
+  }
+  trips.forEach(b => {
+    if (isDragon(b.tile)) add('役牌 ' + HONOR_CHARS[b.tile - 27], 1);
+    if (b.tile === ctx.roundWind) add('役牌 場風 ' + HONOR_CHARS[b.tile - 27], 1);
+    if (b.tile === ctx.seatWind) add('役牌 自風 ' + HONOR_CHARS[b.tile - 27], 1);
+  });
+  const hasSeq = t => seqs.some(b => b.tile === t);
+  const hasTrip = t => trips.some(b => b.tile === t);
+  for (let k = 0; k < 7; k++) {
+    if (hasSeq(k) && hasSeq(k + 9) && hasSeq(k + 18)) { add('三色同順', menzen ? 2 : 1); break; }
+  }
+  for (let s = 0; s < 3; s++) {
+    if (hasSeq(s * 9) && hasSeq(s * 9 + 3) && hasSeq(s * 9 + 6)) { add('一気通貫', menzen ? 2 : 1); break; }
+  }
+  const blockHasYaochu = b => (b.type === 'seq' ? (b.tile % 9 === 0 || b.tile % 9 === 6) : isYaochu(b.tile));
+  if (seqs.length > 0 && isYaochu(pair) && blocks.every(blockHasYaochu)) {
+    if (allTiles.some(isHonor)) add('混全帯么九', menzen ? 2 : 1);
+    else add('純全帯么九', menzen ? 3 : 2);
+  }
+  if (trips.length === 4) add('対々和', 2);
+  if (ankou === 3) add('三暗刻', 2);
+  for (let k = 0; k < 9; k++) {
+    if (hasTrip(k) && hasTrip(k + 9) && hasTrip(k + 18)) { add('三色同刻', 2); break; }
+  }
+  if (kans === 3) add('三槓子', 2);
+  if (dragonTrips === 2 && isDragon(pair)) add('小三元', 2);
+  if (allTiles.every(isYaochu) && allTiles.some(isHonor) && allTiles.some(t => !isHonor(t))) add('混老頭', 2);
+  addFlushYaku(allTiles, menzen, add);
+
+  return { yakuman, yaku, fu: calcFu(ctx, { pinfu, trips, pair, wait }), wait };
+}
+
+function calcFu(ctx, { pinfu, trips, pair, wait }) {
+  if (pinfu && ctx.tsumo) return 20;
+  let fu = 20;
+  if (ctx.menzen && !ctx.tsumo) fu += 10;
+  if (ctx.tsumo) fu += 2;
+  trips.forEach(b => {
+    let f = b.concealed ? 4 : 2;
+    if (isYaochu(b.tile)) f *= 2;
+    if (b.kan) f *= 4;
+    fu += f;
+  });
+  if (isDragon(pair)) fu += 2;
+  if (pair === ctx.roundWind) fu += 2;
+  if (pair === ctx.seatWind) fu += 2;
+  if (wait === 'kanchan' || wait === 'penchan' || wait === 'tanki') fu += 2;
+  fu = Math.ceil(fu / 10) * 10;
+  // 鳴いて符のつかない形のロンは30符
+  if (fu === 20) fu = 30;
+  return fu;
+}
+
+function isChiitoi(counts) { return counts.filter(v => v === 2).length === 7; }
+
+function evalChiitoi(ctx, counts) {
+  const allTiles = [];
+  counts.forEach((v, t) => { for (let i = 0; i < v; i++) allTiles.push(t); });
+  const yakuman = [];
+  addSituationalYakuman(ctx, yakuman);
+  if (allTiles.every(isHonor)) yakuman.push({ name: '字一色', mult: 1 });
+  const yaku = [];
+  const add = (name, han) => yaku.push({ name, han });
+  addSituationalYaku(ctx, add);
+  add('七対子', 2);
+  if (allTiles.every(t => !isYaochu(t))) add('断么九', 1);
+  if (allTiles.every(isYaochu)) add('混老頭', 2);
+  addFlushYaku(allTiles, true, add);
+  return { yakuman, yaku, fu: 25, wait: 'tanki' };
+}
+
+function isKokushi(counts) {
+  return YAOCHU_TILES.every(t => counts[t] >= 1) && YAOCHU_TILES.reduce((a, t) => a + counts[t], 0) === HAND_SIZE;
+}
+
+function evalKokushi(ctx, counts) {
+  const yakuman = [];
+  addSituationalYakuman(ctx, yakuman);
+  const thirteen = counts[ctx.winTile] === 2;
+  yakuman.push(thirteen ? { name: '国士無双十三面', mult: ctx.doubleYakuman ? 2 : 1 } : { name: '国士無双', mult: 1 });
+  return { yakuman, yaku: [], fu: 0, wait: thirteen ? 'kokushi13' : 'tanki' };
+}
+
+/* ---------- 翻・点数 ---------- */
+function scoreEvaluation(ctx, ev) {
+  if (ev.yakuman.length) {
+    const mult = ev.yakuman.reduce((a, y) => a + y.mult, 0);
+    return {
+      ok: true, isYakuman: true, han: 13 * mult, fu: ev.fu, wait: ev.wait,
+      yaku: ev.yakuman.map(y => ({ name: y.name, han: y.mult > 1 ? 'ダブル役満' : '役満' })),
+      base: YAKUMAN_BASE * mult, label: mult > 1 ? `${mult}倍役満` : '役満',
+    };
+  }
+  if (!ev.yaku.length) return { ok: false };
+  const doraList = [];
+  if (ctx.dora) doraList.push({ name: 'ドラ', han: ctx.dora });
+  if (ctx.aka) doraList.push({ name: '赤ドラ', han: ctx.aka });
+  if (ctx.ura) doraList.push({ name: '裏ドラ', han: ctx.ura });
+  if (ctx.kita) doraList.push({ name: '北', han: ctx.kita });
+  const yaku = ev.yaku.concat(doraList);
+  const han = yaku.reduce((a, y) => a + y.han, 0);
+  const { base, label } = basePoints(han, ev.fu, ctx.kiriage);
+  return { ok: true, isYakuman: false, han, fu: ev.fu, wait: ev.wait, yaku, base, label };
+}
+
+function basePoints(han, fu, kiriage) {
+  if (han >= 13) return { base: YAKUMAN_BASE, label: '数え役満' };
+  if (han >= 11) return { base: 6000, label: '三倍満' };
+  if (han >= 8) return { base: 4000, label: '倍満' };
+  if (han >= 6) return { base: 3000, label: '跳満' };
+  if (han >= 5) return { base: MANGAN_BASE, label: '満貫' };
+  const base = fu * 2 ** (han + 2);
+  const kiriageHit = kiriage && ((fu === 30 && han === 4) || (fu === 60 && han === 3));
+  if (base > MANGAN_BASE || kiriageHit) return { base: MANGAN_BASE, label: '満貫' };
+  return { base, label: '' };
+}
+
+/**
+ * 上がりの手から役・翻・符・基本点を出す。
+ * input: { hand:[牌], melds:[{type:'pon'|'chi'|'minkan'|'ankan', tile}], winTile, tsumo,
+ *          seatWind, roundWind（牌の番号）, riichi, flags:{...}, dora, aka, ura, kita, kiriage, doubleYakuman }
+ */
+function calcHand(input) {
+  const ctx = Object.assign({ melds: [], flags: {}, dora: 0, aka: 0, ura: 0, kita: 0, kiriage: true, doubleYakuman: false }, input);
+  const fail = reason => ({ ok: false, reason });
+  const total = ctx.hand.length + ctx.melds.length * 3;
+  if (total !== HAND_SIZE) return fail(`手牌が14枚になっていません（今 ${total} 枚。槓は3枚として数えます）`);
+  if (ctx.winTile == null || !ctx.hand.includes(ctx.winTile)) return fail('上がり牌を選んでください');
+  ctx.menzen = ctx.melds.every(m => m.type === 'ankan');
+  if (ctx.riichi && !ctx.menzen) return fail('リーチした人は鳴けません（暗槓は可）。リーチか鳴きを直してください');
+  const counts = countsOf(ctx.hand);
+  const evaluations = [];
+  for (const decomp of standardDecomps(counts, 4 - ctx.melds.length)) {
+    for (const choice of waitChoices(decomp, ctx.winTile)) evaluations.push(evalStandard(ctx, decomp, choice, counts));
+  }
+  if (ctx.melds.length === 0) {
+    if (isChiitoi(counts)) evaluations.push(evalChiitoi(ctx, counts));
+    if (isKokushi(counts)) evaluations.push(evalKokushi(ctx, counts));
+  }
+  if (!evaluations.length) return fail('上がりの形になっていません');
+  const scored = evaluations.map(ev => scoreEvaluation(ctx, ev)).filter(r => r.ok);
+  if (!scored.length) return fail('役がありません（役なし）');
+  // 点数が最も高い読み方を採用し、同点なら翻が多いほう
+  scored.sort((a, b) => b.base - a.base || b.han - a.han);
+  return scored[0];
+}
+
+/* ---------- 支払い ---------- */
+/** 本場・供託を含まない、手の点数の支払い額（1人分） */
+function handPayment({ players, base, winnerIsOya, tsumo, payerIsOya, tsumoson }) {
+  if (!tsumo) return ceil100(base * (winnerIsOya ? 6 : 4));
+  const four = winnerIsOya || payerIsOya ? ceil100(base * 2) : ceil100(base);
+  if (players === 4 || tsumoson) return four;
+  // 三人打ち・ツモ損なし: いない人（子）の分を2人で等分して上乗せしてから切り上げる
+  if (winnerIsOya) return ceil100(base * 3);
+  return payerIsOya ? ceil100(base * 2.5) : ceil100(base * 1.5);
+}
+
+/** 上がりの局の、各プレイヤーの増減 */
+// payOf（任意）: 手入力モードで、点数を直接渡すときに使う。payOf(払う人が親か) → 手の払い
+function settleWin({ players, winner, loser, tsumo, oya, base, honba, kyoutaku, riichi, tsumoson, payOf }) {
+  const deltas = new Array(players).fill(0);
+  const winnerIsOya = winner === oya;
+  const handPay = payerIsOya => (payOf ? payOf(payerIsOya) : handPayment({ players, base, winnerIsOya, tsumo, payerIsOya, tsumoson }));
+  if (!tsumo) {
+    const pay = handPay(false) + HONBA_RON * honba;
+    deltas[loser] -= pay;
+    deltas[winner] += pay;
+  } else {
+    // 三人打ち・ツモ損なしの本場は切り上げず、合計が四人打ちと同じになるよう等分する
+    const honbaEach = players === 3 && !tsumoson ? (HONBA_TSUMO_EACH * 3 / 2) * honba : HONBA_TSUMO_EACH * honba;
+    for (let p = 0; p < players; p++) {
+      if (p === winner) continue;
+      const pay = handPay(p === oya) + honbaEach;
+      deltas[p] -= pay;
+      deltas[winner] += pay;
+    }
+  }
+  riichi.forEach(p => { deltas[p] -= RIICHI_STICK; });
+  deltas[winner] += (kyoutaku + riichi.length) * RIICHI_STICK;
+  return deltas;
+}
+
+/** 点数の表示（例: 7700 / 400／700 / 2000オール） */
+function pointText({ players, base, winnerIsOya, tsumo, tsumoson }) {
+  const pay = payerIsOya => handPayment({ players, base, winnerIsOya, tsumo, payerIsOya, tsumoson });
+  if (!tsumo) return String(pay(false));
+  if (winnerIsOya) return `${pay(false)}オール`;
+  return `${pay(false)}／${pay(true)}`;
+}
+
+/** 流局の、各プレイヤーの増減 */
+function settleDraw({ players, tenpai, riichi }) {
+  const deltas = new Array(players).fill(0);
+  const t = tenpai.length;
+  if (t > 0 && t < players) {
+    for (let p = 0; p < players; p++) deltas[p] += tenpai.includes(p) ? NOTEN_TOTAL / t : -NOTEN_TOTAL / (players - t);
+  }
+  riichi.forEach(p => { deltas[p] -= RIICHI_STICK; });
+  return deltas;
+}
+
+/** チップの増減（赤ドラ・一発・裏ドラの枚数） */
+function settleChips({ players, winner, loser, tsumo, count }) {
+  const chips = new Array(players).fill(0);
+  if (!count) return chips;
+  for (let p = 0; p < players; p++) {
+    if (p === winner) continue;
+    if (tsumo || p === loser) { chips[p] -= count; chips[winner] += count; }
+  }
+  return chips;
+}
+
+/** 半荘終了時の順位と最終スコア */
+function finalScores({ points, start, ret, uma, chiicha }) {
+  const players = points.length;
+  const seatOrder = p => (p - chiicha + players) % players;
+  const order = points.map((_, p) => p).sort((a, b) => points[b] - points[a] || seatOrder(a) - seatOrder(b));
+  const oka = (ret - start) * players / 1000;
+  const result = new Array(players);
+  order.forEach((p, rank) => {
+    const raw = (points[p] - ret) / 1000 + uma[rank] + (rank === 0 ? oka : 0);
+    result[p] = { rank: rank + 1, score: Math.round(raw * 10) / 10 };
+  });
+  return result;
+}
+
+window.MJ = { parseTiles, calcHand, settleWin, settleDraw, settleChips, finalScores, pointText, basePoints };
+
+/* =====================================================================
+   画面部分
+   ===================================================================== */
+const LS_SETTINGS = 'mj.settings';
+const LS_GAME = 'mj.game';
+const DEFAULT_SETTINGS = {
+  4: { start: 25000, ret: 30000, uma: [20, 10, -10, -20], kiriage: true, doubleYakuman: false, chipValue: 0 },
+  3: { start: 35000, ret: 40000, uma: [10, 0, -10], tsumoson: false, kiriage: true, doubleYakuman: false, chipValue: 0 },
+};
+const FLAG_DEFS = [
+  ['ippatsu', '一発'], ['doubleRiichi', 'ダブル立直'], ['haitei', '海底摸月'], ['houtei', '河底撈魚'],
+  ['rinshan', '嶺上開花'], ['chankan', '槍槓'], ['tenhou', '天和'], ['chiihou', '地和'],
+];
+const MELD_DEFS = [['pon', 'ポン'], ['chi', 'チー'], ['minkan', '明槓'], ['ankan', '暗槓']];
+const SANMA_EXCLUDED = new Set([1, 2, 3, 4, 5, 6, 7]); // 三人打ちで使わない萬子2〜8
+
+/* 上がり入力のモード（仕様 2.2.1） */
+const WIN_MODES = [['auto', '自動'], ['yaku', '役で選択'], ['manual', '点数']];
+const MODE_SHORT = { auto: '自動', yaku: '役', manual: '点数' };
+// 役で選択モードの役。naki: 鳴いたときの翻（0 は門前限定）。need: 押せる条件
+const YAKU_DEFS = [
+  { key: 'ippatsu', name: '一発', han: 1, naki: 0, need: 'riichi' },
+  { key: 'menzenTsumo', name: '門前清自摸和', han: 1, naki: 0, need: 'tsumo' },
+  { key: 'pinfu', name: '平和', han: 1, naki: 0 },
+  { key: 'tanyao', name: '断么九', han: 1, naki: 1 },
+  { key: 'iipeikou', name: '一盃口', han: 1, naki: 0 },
+  { key: 'haku', name: '役牌 白', han: 1, naki: 1 },
+  { key: 'hatsu', name: '役牌 發', han: 1, naki: 1 },
+  { key: 'chun', name: '役牌 中', han: 1, naki: 1 },
+  { key: 'bakaze', name: '役牌 場風', han: 1, naki: 1 },
+  { key: 'jikaze', name: '役牌 自風', han: 1, naki: 1 },
+  { key: 'haitei', name: '海底摸月', han: 1, naki: 1, need: 'tsumo' },
+  { key: 'houtei', name: '河底撈魚', han: 1, naki: 1, need: 'ron' },
+  { key: 'rinshan', name: '嶺上開花', han: 1, naki: 1, need: 'tsumo' },
+  { key: 'chankan', name: '槍槓', han: 1, naki: 1, need: 'ron' },
+  { key: 'doubleRiichi', name: 'ダブル立直', han: 2, naki: 0, need: 'riichi' },
+  { key: 'chiitoi', name: '七対子', han: 2, naki: 0 },
+  { key: 'sanshoku', name: '三色同順', han: 2, naki: 1 },
+  { key: 'ittsu', name: '一気通貫', han: 2, naki: 1 },
+  { key: 'chanta', name: '混全帯么九', han: 2, naki: 1 },
+  { key: 'toitoi', name: '対々和', han: 2, naki: 2 },
+  { key: 'sanankou', name: '三暗刻', han: 2, naki: 2 },
+  { key: 'sanshokuDoukou', name: '三色同刻', han: 2, naki: 2 },
+  { key: 'sankantsu', name: '三槓子', han: 2, naki: 2 },
+  { key: 'shousangen', name: '小三元', han: 2, naki: 2 },
+  { key: 'honroutou', name: '混老頭', han: 2, naki: 2 },
+  { key: 'ryanpeikou', name: '二盃口', han: 3, naki: 0 },
+  { key: 'junchan', name: '純全帯么九', han: 3, naki: 2 },
+  { key: 'honitsu', name: '混一色', han: 3, naki: 2 },
+  { key: 'chinitsu', name: '清一色', han: 6, naki: 5 },
+];
+const YAKUMAN_DEFS = [
+  { key: 'kokushi', name: '国士無双', menzen: true }, { key: 'suuankou', name: '四暗刻', menzen: true },
+  { key: 'daisangen', name: '大三元' }, { key: 'tsuuiisou', name: '字一色' }, { key: 'ryuuiisou', name: '緑一色' },
+  { key: 'shousuushii', name: '小四喜' }, { key: 'daisuushii', name: '大四喜' }, { key: 'chinroutou', name: '清老頭' },
+  { key: 'suukantsu', name: '四槓子' }, { key: 'chuuren', name: '九蓮宝燈', menzen: true },
+  { key: 'tenhou', name: '天和', menzen: true, need: 'oyaTsumo' }, { key: 'chiihou', name: '地和', menzen: true, need: 'koTsumo' },
+];
+const FU_CHOICES = [20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110];
+const DEFAULT_FU = 30;
+const PINFU_TSUMO_FU = 20;
+const CHIITOI_FU = 25;
+const MANGAN_HAN = 5; // これ以上は符を使わない
+
+const clone = obj => JSON.parse(JSON.stringify(obj));
+function loadJSON(key) {
+  const text = localStorage.getItem(key);
+  if (!text) return null;
+  try { return JSON.parse(text); } catch (e) { console.error('保存データを読めませんでした: ' + key, e); return null; }
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const signed = v => (v > 0 ? `<span class="plus">+${v}</span>` : v < 0 ? `<span class="minus">${v}</span>` : '0');
+
+let settings = loadJSON(LS_SETTINGS) || clone(DEFAULT_SETTINGS);
+let game = loadJSON(LS_GAME);
+const ui = { tab: 'game', form: null, setup: { players: 4, names: ['A', 'B', 'C', 'D'], chiicha: 0 } };
+
+function save() {
+  localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
+  if (game) localStorage.setItem(LS_GAME, JSON.stringify(game));
+  else localStorage.removeItem(LS_GAME);
+}
+
+const rule = () => settings[game.players];
+const kyokuNo = oya => (oya - game.chiicha + game.players) % game.players + 1;
+const roundName = (wind, oya) => `${WIND_CHARS[wind % 4]}${kyokuNo(oya)}局`;
+const seatWindIndex = (p, oya) => (p - oya + game.players) % game.players;
+const playerIdx = () => game.names.map((_, i) => i);
+
+function currentPoints() {
+  const start = rule().start;
+  return playerIdx().map(p => start + game.rounds.reduce((a, r) => a + r.deltas[p], 0));
+}
+function currentChips() {
+  return playerIdx().map(p => game.rounds.reduce((a, r) => a + (r.chips ? r.chips[p] : 0), 0));
+}
+
+/* ---------- 牌の表示 ---------- */
+// 副露の中の牌は、外側がボタンなので span で出す（ボタンの入れ子を避けるため）
+function tileHTML(t, { cls = '', attrs = '', tag = 'button' } = {}) {
+  if (isHonor(t)) {
+    const color = t === 32 ? ' g' : t === 33 ? ' r' : '';
+    return `<${tag} class="tile z${color} ${cls}" ${attrs}>${HONOR_CHARS[t - 27]}</${tag}>`;
+  }
+  const s = Math.floor(t / 9);
+  return `<${tag} class="tile ${'mps'[s]} ${cls}" ${attrs}>${t % 9 + 1}<small>${SUIT_CHARS[s]}</small></${tag}>`;
+}
+
+function meldTiles(m) {
+  if (m.type === 'chi') return [m.tile, m.tile + 1, m.tile + 2];
+  return new Array(m.type === 'pon' ? 3 : 4).fill(m.tile);
+}
+
+/* ---------- 対局 ---------- */
+function renderSetup() {
+  const s = ui.setup;
+  const names = s.names.slice(0, s.players);
+  return `
+  <div class="card"><h2>新しい半荘</h2>
+    <div class="row">
+      <button class="btn ${s.players === 4 ? 'on' : ''}" data-a="setupPlayers" data-v="4">四人打ち</button>
+      <button class="btn ${s.players === 3 ? 'on' : ''}" data-a="setupPlayers" data-v="3">三人打ち</button>
+    </div>
+    <div class="note">名前は座っている順（反時計回り）に入れてください。</div>
+    ${names.map((n, i) => `<div class="row"><input type="text" value="${esc(n)}" data-in="setupName" data-i="${i}" placeholder="プレイヤー${i + 1}"></div>`).join('')}
+  </div>
+  <div class="card"><h2>起家（最初の親）</h2>
+    <div class="row">${names.map((n, i) => `<button class="btn ${s.chiicha === i ? 'on' : ''}" data-a="setupChiicha" data-v="${i}">${esc(n)}</button>`).join('')}</div>
+  </div>
+  <button class="btn primary" style="width:100%" data-a="startGame">対局を始める</button>`;
+}
+
+function renderGame() {
+  const cur = game.current;
+  const pts = currentPoints();
+  const anyNegative = pts.some(v => v < 0);
+  const cards = playerIdx().map(p => `
+    <button class="player ${p === cur.oya ? 'oya' : ''}" data-a="setOya" data-v="${p}">
+      <div><span class="wind">${WIND_CHARS[seatWindIndex(p, cur.oya)]}</span>${esc(game.names[p])}</div>
+      <div class="pts ${pts[p] < 0 ? 'warn' : ''}">${pts[p]}</div>
+    </button>`).join('');
+  const actions = game.ended
+    ? `<div class="card">半荘は終了しています。<div class="row" style="margin-top:8px">
+         <button class="btn wide" data-a="tab" data-v="score">スコアを見る</button>
+         <button class="btn primary wide" data-a="newGame">新しい半荘</button></div></div>`
+    : `<div class="row">
+         <button class="btn primary wide" data-a="openWin">上がり</button>
+         <button class="btn wide" data-a="openDraw">流局</button>
+       </div>
+       <div class="row"><button class="btn danger wide" data-a="endGame">半荘終了</button></div>`;
+  return `
+  <div class="card">
+    <div class="row">
+      <button class="btn big" data-a="windNext" title="場風を変える">${roundName(cur.wind, cur.oya)}</button>
+      <div class="counter">本場 <button class="btn small" data-a="honba" data-v="-1">−</button><span class="v">${cur.honba}</span><button class="btn small" data-a="honba" data-v="1">＋</button></div>
+      <div class="counter">供託 <button class="btn small" data-a="kyoutaku" data-v="-1">−</button><span class="v">${cur.kyoutaku}</span><button class="btn small" data-a="kyoutaku" data-v="1">＋</button></div>
+    </div>
+    <div class="note">局名をタップで場風を進める。プレイヤーをタップでその人を親にする。</div>
+  </div>
+  <div class="players" style="margin-bottom:12px">${cards}</div>
+  ${anyNegative ? '<div class="card warn">持ち点がマイナスの人がいます。</div>' : ''}
+  ${actions}`;
+}
+
+/* ---------- 上がり入力 ---------- */
+function newWinForm() {
+  return {
+    kind: 'win', editIndex: null, ctx: clone(game.current),
+    winner: null, tsumo: false, loser: null, riichi: [],
+    hand: [], melds: [], winTile: null, meldMode: null, tapMode: 'remove',
+    flags: {}, dora: 0, aka: 0, ura: 0, kita: 0, msg: null,
+    mode: settings.winMode || 'auto',
+    yakuSel: [], yakumanSel: [], naki: false, fu: DEFAULT_FU, fuTouched: false,
+    manual: { ron: '', ko: '', oya: '' }, ippatsuChip: 0,
+  };
+}
+
+function tileUsage(f, t) {
+  let used = f.hand.filter(x => x === t).length;
+  f.melds.forEach(m => { used += meldTiles(m).filter(x => x === t).length; });
+  return used;
+}
+const tileTotal = f => f.hand.length + f.melds.length * 3;
+
+function flagAllowed(f, key) {
+  if (f.winner == null) return false;
+  const winnerRiichi = f.winner != null && f.riichi.includes(f.winner);
+  const winnerIsOya = f.winner === f.ctx.oya;
+  const noMeld = f.melds.length === 0;
+  switch (key) {
+    case 'ippatsu': case 'doubleRiichi': return winnerRiichi;
+    case 'haitei': case 'rinshan': return f.tsumo;
+    case 'houtei': case 'chankan': return !f.tsumo;
+    case 'tenhou': return f.winner != null && winnerIsOya && f.tsumo && noMeld;
+    case 'chiihou': return f.winner != null && !winnerIsOya && f.tsumo && noMeld;
+    default: throw new Error('不明な状況役: ' + key);
+  }
+}
+
+// 条件から外れた状況役・裏ドラ・北を戻す（押した後で条件が変わった場合のため）
+function normalizeWinForm(f) {
+  FLAG_DEFS.forEach(([key]) => { if (!flagAllowed(f, key)) f.flags[key] = false; });
+  if (f.winner == null || !f.riichi.includes(f.winner)) f.ura = 0;
+  if (game.players !== 3) f.kita = 0;
+  if (f.loser === f.winner || f.tsumo) f.loser = null;
+  f.yakuSel = f.yakuSel.filter(key => yakuAllowed(f, YAKU_DEFS.find(d => d.key === key)));
+  f.yakumanSel = f.yakumanSel.filter(key => yakuAllowed(f, YAKUMAN_DEFS.find(d => d.key === key)));
+  if (f.winner == null || !f.riichi.includes(f.winner)) f.ippatsuChip = 0;
+}
+
+/* ---------- 役で選択モード ---------- */
+function yakuAllowed(f, def) {
+  if (f.winner == null) return false;
+  if (f.naki && (def.naki === 0 || def.menzen)) return false;
+  const winnerIsOya = f.winner === f.ctx.oya;
+  switch (def.need) {
+    case undefined: return true;
+    case 'riichi': return f.riichi.includes(f.winner);
+    case 'tsumo': return f.tsumo;
+    case 'ron': return !f.tsumo;
+    case 'oyaTsumo': return f.tsumo && winnerIsOya;
+    case 'koTsumo': return f.tsumo && !winnerIsOya;
+    default: throw new Error('不明な条件: ' + def.need);
+  }
+}
+
+// 符を手で選ぶまでは、平和ツモ 20符・七対子 25符を自動で入れる
+function yakuModeFu(f) {
+  if (f.fuTouched) return f.fu;
+  if (f.yakuSel.includes('chiitoi')) return CHIITOI_FU;
+  if (f.yakuSel.includes('pinfu') && f.tsumo) return PINFU_TSUMO_FU;
+  return DEFAULT_FU;
+}
+
+function calcYakuMode(f, r) {
+  if (f.yakumanSel.length) {
+    const mult = f.yakumanSel.length;
+    return {
+      ok: true, isYakuman: true, han: 13 * mult, fu: null,
+      yaku: f.yakumanSel.map(key => ({ name: YAKUMAN_DEFS.find(d => d.key === key).name, han: '役満' })),
+      base: YAKUMAN_BASE * mult, label: mult > 1 ? `${mult}倍役満` : '役満',
+    };
+  }
+  const yaku = [];
+  // 立直は自動と同じく、リーチした人の選択から付ける（ダブル立直を選んだときは付けない）
+  if (!f.naki && f.riichi.includes(f.winner) && !f.yakuSel.includes('doubleRiichi')) yaku.push({ name: '立直', han: 1 });
+  YAKU_DEFS.filter(d => f.yakuSel.includes(d.key)).forEach(d => yaku.push({ name: d.name, han: f.naki ? d.naki : d.han }));
+  if (!yaku.length) return { ok: false, reason: '役を選んでください' };
+  [['ドラ', f.dora], ['赤ドラ', f.aka], ['裏ドラ', f.ura], ['北', f.kita]].forEach(([name, n]) => { if (n) yaku.push({ name, han: n }); });
+  const han = yaku.reduce((a, y) => a + y.han, 0);
+  const fu = yakuModeFu(f);
+  const { base, label } = basePoints(han, fu, r.kiriage);
+  return { ok: true, isYakuman: false, han, fu: han >= MANGAN_HAN ? null : fu, yaku, base, label };
+}
+
+/* ---------- 手入力（点数）モード ---------- */
+const validPoint = v => Number.isInteger(v) && v > 0 && v % 100 === 0;
+
+function calcManualMode(f) {
+  const num = key => Number(f.manual[key]);
+  const winnerIsOya = f.winner === f.ctx.oya;
+  const bad = { ok: false, reason: '点数を100点単位で入れてください' };
+  if (!f.tsumo) {
+    if (!validPoint(num('ron'))) return bad;
+    return { payOf: () => num('ron'), points: String(num('ron')) };
+  }
+  if (winnerIsOya) {
+    if (!validPoint(num('oya'))) return bad;
+    return { payOf: () => num('oya'), points: `${num('oya')}オール` };
+  }
+  if (!validPoint(num('ko')) || !validPoint(num('oya'))) return bad;
+  return { payOf: payerIsOya => num(payerIsOya ? 'oya' : 'ko'), points: `${num('ko')}／${num('oya')}` };
+}
+
+function calcWinForm(f) {
+  normalizeWinForm(f);
+  if (f.winner == null) return { ok: false, reason: '上がった人を選んでください' };
+  if (!f.tsumo && f.loser == null) return { ok: false, reason: '振り込んだ人を選んでください' };
+  const r = rule();
+  const players = game.players;
+  const winnerIsOya = f.winner === f.ctx.oya;
+  const tsumoson = players === 3 && r.tsumoson;
+  const settle = extra => settleWin(Object.assign({
+    players, winner: f.winner, loser: f.loser, tsumo: f.tsumo, oya: f.ctx.oya,
+    honba: f.ctx.honba, kyoutaku: f.ctx.kyoutaku, riichi: f.riichi, tsumoson,
+  }, extra));
+  const chipsOf = count => settleChips({ players, winner: f.winner, loser: f.loser, tsumo: f.tsumo, count });
+
+  if (f.mode === 'manual') {
+    const m = calcManualMode(f);
+    if (m.ok === false) return m;
+    return {
+      ok: true, isYakuman: false, han: null, fu: null, yaku: [], label: '', points: m.points,
+      deltas: settle({ payOf: m.payOf }), chips: chipsOf(f.aka + f.ura + Math.min(1, f.ippatsuChip)),
+    };
+  }
+  if (f.mode === 'yaku') {
+    const res = calcYakuMode(f, r);
+    if (!res.ok) return res;
+    return Object.assign(res, {
+      deltas: settle({ base: res.base }),
+      chips: chipsOf(f.aka + f.ura + (f.yakuSel.includes('ippatsu') ? 1 : 0)),
+      points: pointText({ players, base: res.base, winnerIsOya, tsumo: f.tsumo, tsumoson }),
+    });
+  }
+
+  const riichi = f.riichi.includes(f.winner);
+  const res = calcHand({
+    hand: f.hand, melds: f.melds, winTile: f.winTile, tsumo: f.tsumo,
+    seatWind: 27 + seatWindIndex(f.winner, f.ctx.oya), roundWind: 27 + f.ctx.wind % 4,
+    riichi, flags: f.flags, dora: f.dora, aka: f.aka, ura: f.ura, kita: f.kita,
+    kiriage: r.kiriage, doubleYakuman: r.doubleYakuman,
+  });
+  if (!res.ok) return res;
+  return Object.assign(res, {
+    deltas: settle({ base: res.base }),
+    chips: chipsOf(f.aka + f.ura + (f.flags.ippatsu ? 1 : 0)),
+    points: pointText({ players, base: res.base, winnerIsOya, tsumo: f.tsumo, tsumoson }),
+  });
+}
+
+function playerButtons(action, selected, { exclude = null, multi = false } = {}) {
+  return playerIdx().filter(p => p !== exclude).map(p => {
+    const on = multi ? selected.includes(p) : selected === p;
+    return `<button class="btn ${on ? 'on' : ''}" data-a="${action}" data-v="${p}">${esc(game.names[p])}</button>`;
+  }).join('');
+}
+
+function counterHTML(key, label, value, enabled = true) {
+  return `<div class="counter">${label}
+    <button class="btn small" data-a="cnt" data-v="${key}:-1" ${enabled ? '' : 'disabled'}>−</button>
+    <span class="v">${value}</span>
+    <button class="btn small" data-a="cnt" data-v="${key}:1" ${enabled ? '' : 'disabled'}>＋</button></div>`;
+}
+
+function renderWinResult(result) {
+  if (!result.ok) return `<div class="err">${esc(result.reason)}</div>`;
+  return `
+      ${result.yaku.map(y => `<div class="yaku"><span>${y.name}</span><span>${typeof y.han === 'number' ? y.han + '翻' : y.han}</span></div>`).join('')}
+      <div class="row" style="margin-top:10px"><span class="big">${resultTitle(result)}</span><span class="big wide" style="text-align:right">${result.points}</span></div>
+      <table style="margin-top:8px"><tr>${playerIdx().map(p => `<th>${esc(game.names[p])}</th>`).join('')}</tr>
+      <tr>${result.deltas.map(d => `<td style="text-align:left">${signed(d)}</td>`).join('')}</tr></table>
+      ${result.chips.some(c => c) ? `<div class="note">チップ: ${playerIdx().map(p => `${esc(game.names[p])} ${result.chips[p] > 0 ? '+' : ''}${result.chips[p]}`).join(' ／ ')}</div>` : ''}`;
+}
+
+function renderWin() {
+  const f = ui.form;
+  const result = calcWinForm(f);
+  const sanma = game.players === 3;
+  const total = tileTotal(f);
+  const lastWinIndex = f.hand.lastIndexOf(f.winTile);
+  const handTiles = f.hand.map((t, i) => tileHTML(t, { cls: i === lastWinIndex ? 'win' : '', attrs: `data-a="handTap" data-v="${i}"` })).join('');
+  const melds = f.melds.map((m, i) => `<button class="meld" data-a="removeMeld" data-v="${i}"><span class="lbl">${MELD_DEFS.find(d => d[0] === m.type)[1]}</span>${meldTiles(m).map(t => tileHTML(t, { tag: 'span' })).join('')}</button>`).join('');
+  const panel = [];
+  for (let t = 0; t < TILE_KINDS; t++) {
+    if (sanma && SANMA_EXCLUDED.has(t)) continue;
+    panel.push(tileHTML(t, { attrs: `data-a="addTile" data-v="${t}" ${tileUsage(f, t) >= MAX_COPIES ? 'disabled' : ''}` }));
+  }
+  const meldButtons = MELD_DEFS.filter(([key]) => !(sanma && key === 'chi'))
+    .map(([key, label]) => `<button class="btn small ${f.meldMode === key ? 'on' : ''}" data-a="meldMode" data-v="${key}">${label}</button>`).join('');
+  const flags = FLAG_DEFS.map(([key, label]) =>
+    `<button class="btn small ${f.flags[key] ? 'on' : ''}" data-a="flag" data-v="${key}" ${flagAllowed(f, key) ? '' : 'disabled'}>${label}</button>`).join('');
+  const winnerRiichi = f.winner != null && f.riichi.includes(f.winner);
+
+  const tabs = WIN_MODES.map(([key, label]) =>
+    `<button class="btn wide ${f.mode === key ? 'on' : ''}" data-a="winMode" data-v="${key}">${label}</button>`).join('');
+  const body = f.mode === 'yaku' ? renderYakuBody(f, winnerRiichi, sanma)
+    : f.mode === 'manual' ? renderManualBody(f, winnerRiichi)
+    : `
+  <div class="card"><h2>3. 手牌（${total}／14枚）</h2>
+    <div class="tiles" style="min-height:48px">${handTiles}${melds}</div>
+    <div class="row">
+      <span class="note" style="margin:0">手牌をタップすると</span>
+      <button class="btn small ${f.tapMode === 'remove' ? 'on' : ''}" data-a="tapMode" data-v="remove">外す</button>
+      <button class="btn small ${f.tapMode === 'win' ? 'on' : ''}" data-a="tapMode" data-v="win">上がり牌にする</button>
+    </div>
+    <div class="note">最後に足した牌が上がり牌になります（琥珀色の枠）。副露はタップで外せます。</div>
+    <div class="row"><span class="note" style="margin:0">鳴き</span>${meldButtons}<button class="btn small danger" data-a="clearHand">全部消す</button></div>
+    ${f.meldMode ? `<div class="note" style="color:var(--amber)">${f.meldMode === 'chi' ? '順子の一番小さい牌' : '鳴いた牌'}を下から選んでください</div>` : ''}
+    ${f.msg ? `<div class="err">${esc(f.msg)}</div>` : ''}
+    <div class="panel" style="margin-top:10px">${panel.join('')}</div>
+  </div>
+  <div class="card"><h2>4. 状況役</h2><div class="row">${flags}</div>
+    <div class="note">立直はリーチした人の選択から自動で付きます。</div></div>
+  <div class="card"><h2>5. ドラ</h2><div class="row">
+    ${counterHTML('dora', 'ドラ', f.dora)}${counterHTML('aka', '赤', f.aka)}${counterHTML('ura', '裏', f.ura, winnerRiichi)}${sanma ? counterHTML('kita', '北', f.kita) : ''}
+  </div></div>`;
+
+  return `
+  <div class="row" style="margin-bottom:12px">${tabs}</div>
+  <div class="card"><h2>1. 上がった人</h2>
+    <div class="row">${playerButtons('fWinner', f.winner)}</div>
+    <div class="row">
+      <button class="btn ${!f.tsumo ? 'on' : ''}" data-a="fTsumo" data-v="0">ロン</button>
+      <button class="btn ${f.tsumo ? 'on' : ''}" data-a="fTsumo" data-v="1">ツモ</button>
+    </div>
+    ${!f.tsumo ? `<div class="note">振り込んだ人</div><div class="row">${playerButtons('fLoser', f.loser, { exclude: f.winner })}</div>` : ''}
+  </div>
+  <div class="card"><h2>2. リーチした人</h2><div class="row">${playerButtons('fRiichi', f.riichi, { multi: true })}</div></div>
+  ${body}
+  <div class="card result"><h2>結果</h2><div id="winResult">${renderWinResult(result)}</div></div>
+  <div class="sticky-actions">
+    <button class="btn" data-a="cancel">キャンセル</button>
+    ${f.editIndex != null ? '<button class="btn danger" data-a="deleteRound">削除</button>' : ''}
+    <button class="btn primary" data-a="confirmWin" ${result.ok ? '' : 'disabled'}>確定</button>
+  </div>`;
+}
+
+function resultTitle(res) {
+  if (res.han == null) return '点数入力';
+  if (res.label && res.label.includes('役満')) return res.label;
+  const fuText = res.fu == null ? '' : `${res.fu}符`;
+  return `${fuText}${res.han}翻${res.label ? ' ' + res.label : ''}`;
+}
+
+function renderYakuBody(f, winnerRiichi, sanma) {
+  const yakuButton = (def, selected, action, hanText) =>
+    `<button class="btn small ${selected ? 'on' : ''}" data-a="${action}" data-v="${def.key}" ${yakuAllowed(f, def) ? '' : 'disabled'}>${def.name}${hanText}</button>`;
+  const groups = [1, 2, 3, 6].map(han => {
+    const defs = YAKU_DEFS.filter(d => d.han === han);
+    const buttons = defs.map(d => {
+      const naki = f.naki && d.naki && d.naki !== d.han ? `（${d.naki}）` : '';
+      return yakuButton(d, f.yakuSel.includes(d.key), 'yakuSel', naki);
+    }).join('');
+    return `<div class="note">${han}翻</div><div class="row">${buttons}</div>`;
+  }).join('');
+  const yakuman = YAKUMAN_DEFS.map(d => yakuButton(d, f.yakumanSel.includes(d.key), 'yakumanSel', '')).join('');
+  const fu = yakuModeFu(f);
+  const yakuResult = calcYakuMode(f, rule());
+  const fuDisabled = f.yakumanSel.length > 0 || (yakuResult.ok && yakuResult.han >= MANGAN_HAN);
+  const fuButtons = FU_CHOICES.map(v =>
+    `<button class="btn small ${fu === v ? 'on' : ''}" data-a="fuSel" data-v="${v}" ${fuDisabled ? 'disabled' : ''}>${v}</button>`).join('');
+  return `
+  <div class="card"><h2>3. 役</h2>
+    <div class="row"><button class="btn small ${f.naki ? 'on' : ''}" data-a="nakiToggle">鳴いている</button>
+      <span class="note" style="margin:0">オンで食い下がり（括弧の翻）・門前限定は押せない</span></div>
+    ${groups}
+    <div class="note">役満</div><div class="row">${yakuman}</div>
+    <div class="note">立直はリーチした人の選択から自動で付きます（鳴いていないとき）。</div>
+  </div>
+  <div class="card"><h2>4. 符</h2><div class="row">${fuButtons}</div>
+    <div class="note">${fuDisabled ? '5翻以上・役満では符を使いません。' : '初期値は30符。符を選ぶまでは、平和ツモは20符、七対子は25符になります。'}</div></div>
+  <div class="card"><h2>5. ドラ</h2><div class="row">
+    ${counterHTML('dora', 'ドラ', f.dora)}${counterHTML('aka', '赤', f.aka)}${counterHTML('ura', '裏', f.ura, winnerRiichi)}${sanma ? counterHTML('kita', '北', f.kita) : ''}
+  </div></div>`;
+}
+
+function renderManualBody(f, winnerRiichi) {
+  const input = (key, label) => `<div class="row"><span class="wide">${label}</span>
+    <input class="num" type="number" inputmode="numeric" step="100" value="${esc(f.manual[key])}" data-in="manual" data-k="${key}"></div>`;
+  const winnerIsOya = f.winner != null && f.winner === f.ctx.oya;
+  const fields = !f.tsumo ? input('ron', '点数')
+    : winnerIsOya ? input('oya', '1人あたりの払い（オール）')
+    : input('ko', '子の払い') + input('oya', '親の払い');
+  return `
+  <div class="card"><h2>3. 点数</h2>${fields}
+    <div class="note">本場・供託・リーチ棒の分は含めずに入れてください（自動で足します）。</div></div>
+  <div class="card"><h2>4. チップ</h2><div class="row">
+    ${counterHTML('ippatsuChip', '一発', f.ippatsuChip, winnerRiichi)}${counterHTML('aka', '赤', f.aka)}${counterHTML('ura', '裏', f.ura, winnerRiichi)}
+  </div></div>`;
+}
+
+function addTile(f, t) {
+  if (f.meldMode) { addMeld(f, f.meldMode, t); return; }
+  if (tileTotal(f) >= HAND_SIZE) { f.msg = '手牌はもう14枚あります'; return; }
+  if (tileUsage(f, t) >= MAX_COPIES) { f.msg = '同じ牌は4枚までです'; return; }
+  f.hand.push(t);
+  f.hand.sort((a, b) => a - b);
+  f.winTile = t;
+}
+
+function addMeld(f, type, t) {
+  f.meldMode = null;
+  if (tileTotal(f) + 3 > HAND_SIZE) { f.msg = '鳴きを足すと14枚を超えます'; return; }
+  const meld = { type, tile: t };
+  if (type === 'chi' && (isHonor(t) || t % 9 > 6)) { f.msg = 'チーは順子の一番小さい牌（1〜7）を選んでください'; return; }
+  const need = countsOf(meldTiles(meld));
+  for (let x = 0; x < TILE_KINDS; x++) {
+    if (need[x] && tileUsage(f, x) + need[x] > MAX_COPIES) { f.msg = '同じ牌は4枚までです'; return; }
+  }
+  f.melds.push(meld);
+}
+
+/* ---------- 流局入力 ---------- */
+function newDrawForm() {
+  return { kind: 'draw', editIndex: null, ctx: clone(game.current), tenpai: [], riichi: [] };
+}
+
+function renderDraw() {
+  const f = ui.form;
+  const deltas = settleDraw({ players: game.players, tenpai: f.tenpai, riichi: f.riichi });
+  return `
+  <div class="card"><h2>テンパイした人</h2><div class="row">${playerButtons('fTenpai', f.tenpai, { multi: true })}</div>
+    <div class="note">途中流局（九種九牌など）は、テンパイ0人で入力します。</div></div>
+  <div class="card"><h2>リーチした人</h2><div class="row">${playerButtons('fRiichi', f.riichi, { multi: true })}</div></div>
+  <div class="card"><h2>結果</h2>
+    <table><tr>${playerIdx().map(p => `<th>${esc(game.names[p])}</th>`).join('')}</tr>
+    <tr>${deltas.map(d => `<td style="text-align:left">${signed(d)}</td>`).join('')}</tr></table></div>
+  <div class="sticky-actions">
+    <button class="btn" data-a="cancel">キャンセル</button>
+    ${f.editIndex != null ? '<button class="btn danger" data-a="deleteRound">削除</button>' : ''}
+    <button class="btn primary" data-a="confirmDraw">確定</button>
+  </div>`;
+}
+
+/* ---------- 記録と局の進行 ---------- */
+function roundBase(f) {
+  const c = f.ctx;
+  return { wind: c.wind, kyoku: kyokuNo(c.oya), honba: c.honba, kyoutaku: c.kyoutaku, oya: c.oya, riichi: f.riichi.slice() };
+}
+
+function commitRound(f, record) {
+  if (f.editIndex == null) {
+    game.rounds.push(record);
+    advance(record);
+  } else {
+    // 編集では後の局の親・本場・供託を直さない（仕様 2.4）
+    game.rounds[f.editIndex] = record;
+  }
+  ui.form = null;
+}
+
+function advance(rec) {
+  const cur = game.current;
+  const keepOya = rec.type === 'win' ? rec.winner === rec.oya : rec.tenpai.includes(rec.oya);
+  if (rec.type === 'win') {
+    cur.kyoutaku = 0;
+    cur.honba = keepOya ? rec.honba + 1 : 0;
+  } else {
+    cur.kyoutaku = rec.kyoutaku + rec.riichi.length;
+    cur.honba = rec.honba + 1;
+  }
+  cur.wind = rec.wind;
+  cur.oya = rec.oya;
+  if (!keepOya) {
+    cur.oya = (rec.oya + 1) % game.players;
+    if (cur.oya === game.chiicha) cur.wind = (rec.wind + 1) % 4;
+  }
+}
+
+function formFromRecord(rec, index) {
+  const ctx = { wind: rec.wind, oya: rec.oya, honba: rec.honba, kyoutaku: rec.kyoutaku };
+  if (rec.type === 'draw') return { kind: 'draw', editIndex: index, ctx, tenpai: rec.tenpai.slice(), riichi: rec.riichi.slice() };
+  return {
+    kind: 'win', editIndex: index, ctx,
+    winner: rec.winner, tsumo: rec.tsumo, loser: rec.loser, riichi: rec.riichi.slice(),
+    hand: rec.hand.slice(), melds: clone(rec.melds), winTile: rec.winTile, meldMode: null, tapMode: 'remove',
+    flags: clone(rec.flags), dora: rec.dora.dora, aka: rec.dora.aka, ura: rec.dora.ura, kita: rec.dora.kita, msg: null,
+    // モードを足す前の記録には mode などがないため、自動モードの初期値で補う
+    mode: rec.mode || 'auto', yakuSel: (rec.yakuSel || []).slice(), yakumanSel: (rec.yakumanSel || []).slice(),
+    naki: !!rec.naki, fu: rec.fu || DEFAULT_FU, fuTouched: !!rec.fuTouched,
+    manual: rec.manual ? clone(rec.manual) : { ron: '', ko: '', oya: '' }, ippatsuChip: rec.ippatsuChip || 0,
+  };
+}
+
+/* ---------- スコア ---------- */
+function roundSummary(r) {
+  if (r.type === 'draw') return `流局（テンパイ: ${r.tenpai.length ? r.tenpai.map(p => esc(game.names[p])).join('・') : 'なし'}）`;
+  const how = r.tsumo ? 'ツモ' : `ロン ← ${esc(game.names[r.loser])}`;
+  const res = r.result;
+  const yaku = res.yaku.filter(y => !['ドラ', '赤ドラ', '裏ドラ', '北'].includes(y.name)).map(y => y.name).join('・');
+  const mode = `［${MODE_SHORT[r.mode || 'auto']}］`;
+  const detail = r.mode === 'manual' ? '' : ` ${resultTitle(res)}${yaku ? '／' + yaku : ''}`;
+  return `${esc(game.names[r.winner])} ${how} ${res.points}<br><span class="note">${mode}${detail}</span>`;
+}
+
+function renderScore() {
+  if (!game) return '<div class="card">対局はまだ始まっていません。</div>';
+  const pts = currentPoints();
+  const chips = currentChips();
+  const rounds = game.rounds.map((r, i) => `
+    <button class="round" data-a="editRound" data-v="${i}">
+      <div>${WIND_CHARS[r.wind % 4]}${r.kyoku}局 ${r.honba}本場</div>
+      <div>${roundSummary(r)}</div>
+      <div class="deltas">${playerIdx().map(p => `<span>${esc(game.names[p])} ${signed(r.deltas[p])}</span>`).join('')}</div>
+    </button>`).join('');
+  const r = rule();
+  // 対局中も「今終わったら」の暫定スコアを出すため、終了前でも計算する
+  const fs = finalScores({ points: pts, start: r.start, ret: r.ret, uma: r.uma, chiicha: game.chiicha });
+  const scoreText = p => `${fs[p].score > 0 ? '+' : ''}${fs[p].score.toFixed(1)}`;
+  let final = '';
+  if (game.ended) {
+    const order = playerIdx().sort((a, b) => fs[a].rank - fs[b].rank);
+    final = `<div class="card"><h2>最終結果</h2><table>
+      <tr><th>順位</th><th>名前</th><th>持ち点</th><th>スコア</th></tr>
+      ${order.map(p => `<tr><td>${fs[p].rank}位</td><td>${esc(game.names[p])}</td><td>${pts[p]}</td><td>${scoreText(p)}</td></tr>`).join('')}
+    </table></div>`;
+  }
+  return `${final}
+  <div class="card"><h2>現在</h2><table>
+    <tr><th>名前</th><th>持ち点</th><th>${game.ended ? 'スコア' : '暫定スコア'}</th><th>チップ</th></tr>
+    ${playerIdx().map(p => `<tr><td>${esc(game.names[p])}</td><td class="${pts[p] < 0 ? 'warn' : ''}">${pts[p]}</td><td>${scoreText(p)}<span class="note">（${fs[p].rank}位）</span></td><td>${chips[p] > 0 ? '+' : ''}${chips[p]}</td></tr>`).join('')}
+  </table>${game.ended ? '' : '<div class="note">暫定スコアは「今、半荘を終えたら」の値です（ウマ・オカ込み）。</div>'}</div>
+  <div class="card"><h2>局ごとの記録（タップで編集）</h2>${rounds || '<div class="note">まだ記録がありません。</div>'}</div>`;
+}
+
+/* ---------- 設定 ---------- */
+function renderSettingsBlock(players) {
+  const s = settings[players];
+  const numInput = (key, value, i = null) =>
+    `<input class="num" type="number" inputmode="numeric" value="${value}" data-in="set" data-players="${players}" data-k="${key}" ${i != null ? `data-i="${i}"` : ''}>`;
+  const check = (key, label) =>
+    `<label class="chk"><input type="checkbox" ${s[key] ? 'checked' : ''} data-in="set" data-players="${players}" data-k="${key}">${label}</label>`;
+  return `<div class="card"><h2>${players === 4 ? '四人打ち' : '三人打ち'}</h2>
+    <div class="row"><span class="wide">持ち点</span>${numInput('start', s.start)}</div>
+    <div class="row"><span class="wide">返し</span>${numInput('ret', s.ret)}</div>
+    <div class="row"><span class="wide">ウマ（1位から）</span></div>
+    <div class="row">${s.uma.map((u, i) => numInput('uma', u, i)).join('')}</div>
+    ${players === 3 ? check('tsumoson', 'ツモ損あり') : ''}
+    ${check('kiriage', '切り上げ満貫')}
+    ${check('doubleYakuman', 'ダブル役満あり')}
+    <div class="row"><span class="wide">チップの換算（未使用）</span><input class="num" type="number" value="${s.chipValue}" disabled></div>
+  </div>`;
+}
+
+function renderSettings() {
+  return `${renderSettingsBlock(4)}${renderSettingsBlock(3)}
+  <div class="note">対局中に変えた場合、これから確定する局の計算から反映します。</div>
+  ${game ? '<div class="row" style="margin-top:12px"><button class="btn danger wide" data-a="newGame">今の半荘を消して新しい半荘</button></div>' : ''}`;
+}
+
+/* ---------- 描画と操作 ---------- */
+function render() {
+  const main = document.getElementById('main');
+  const header = document.getElementById('header');
+  const nav = document.getElementById('nav');
+  nav.style.display = ui.form ? 'none' : 'flex';
+  nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === ui.tab));
+  let title = '麻雀支援';
+  if (ui.form) {
+    const c = ui.form.ctx;
+    title = `${ui.form.kind === 'win' ? '上がり' : '流局'}<span class="sub">${roundName(c.wind, c.oya)} ${c.honba}本場 供託${c.kyoutaku}${ui.form.editIndex != null ? '（編集）' : ''}</span>`;
+    main.innerHTML = ui.form.kind === 'win' ? renderWin() : renderDraw();
+  } else if (ui.tab === 'game') {
+    main.innerHTML = game ? renderGame() : renderSetup();
+  } else if (ui.tab === 'score') {
+    main.innerHTML = renderScore();
+  } else {
+    main.innerHTML = renderSettings();
+  }
+  header.innerHTML = title;
+}
+
+const toggleIn = (list, v) => { const i = list.indexOf(v); if (i >= 0) list.splice(i, 1); else list.push(v); };
+
+const ACTIONS = {
+  tab: v => { ui.tab = v; },
+  setupPlayers: v => {
+    const s = ui.setup;
+    s.players = Number(v);
+    while (s.names.length < s.players) s.names.push(String.fromCharCode(65 + s.names.length));
+    if (s.chiicha >= s.players) s.chiicha = 0;
+  },
+  setupChiicha: v => { ui.setup.chiicha = Number(v); },
+  startGame: () => {
+    const s = ui.setup;
+    game = {
+      players: s.players, names: s.names.slice(0, s.players).map((n, i) => n.trim() || `P${i + 1}`),
+      chiicha: s.chiicha, startedAt: new Date().toISOString(), ended: false,
+      current: { wind: 0, oya: s.chiicha, honba: 0, kyoutaku: 0 }, rounds: [],
+    };
+  },
+  setOya: v => { game.current.oya = Number(v); },
+  windNext: () => { game.current.wind = (game.current.wind + 1) % 4; },
+  honba: v => { game.current.honba = Math.max(0, game.current.honba + Number(v)); },
+  kyoutaku: v => { game.current.kyoutaku = Math.max(0, game.current.kyoutaku + Number(v)); },
+  openWin: () => { ui.form = newWinForm(); window.scrollTo(0, 0); },
+  openDraw: () => { ui.form = newDrawForm(); window.scrollTo(0, 0); },
+  endGame: () => {
+    if (!confirm('半荘を終了して、最終スコアを出しますか？')) return;
+    game.ended = true;
+    ui.tab = 'score';
+  },
+  newGame: () => {
+    if (!confirm('今の半荘の記録を消して、新しい半荘を始めますか？（元に戻せません）')) return;
+    ui.setup = { players: game.players, names: game.names.slice(), chiicha: game.chiicha };
+    game = null;
+    ui.tab = 'game';
+  },
+  cancel: () => { ui.form = null; },
+  editRound: v => { ui.form = formFromRecord(game.rounds[Number(v)], Number(v)); window.scrollTo(0, 0); },
+  deleteRound: () => {
+    if (!confirm('この局の記録を削除しますか？（後の局の親・本場・供託は自動では直りません）')) return;
+    game.rounds.splice(ui.form.editIndex, 1);
+    ui.form = null;
+  },
+  fWinner: v => { ui.form.winner = Number(v); },
+  fTsumo: v => { ui.form.tsumo = v === '1'; },
+  fLoser: v => { ui.form.loser = Number(v); },
+  fRiichi: v => { toggleIn(ui.form.riichi, Number(v)); },
+  fTenpai: v => { toggleIn(ui.form.tenpai, Number(v)); },
+  addTile: v => { addTile(ui.form, Number(v)); },
+  handTap: v => {
+    const f = ui.form;
+    const t = f.hand[Number(v)];
+    if (f.tapMode === 'win') { f.winTile = t; return; }
+    f.hand.splice(Number(v), 1);
+    if (f.winTile === t && !f.hand.includes(t)) f.winTile = null;
+  },
+  tapMode: v => { ui.form.tapMode = v; },
+  meldMode: v => { ui.form.meldMode = ui.form.meldMode === v ? null : v; },
+  removeMeld: v => { ui.form.melds.splice(Number(v), 1); },
+  clearHand: () => { Object.assign(ui.form, { hand: [], melds: [], winTile: null, meldMode: null }); },
+  flag: v => { ui.form.flags[v] = !ui.form.flags[v]; },
+  winMode: v => { ui.form.mode = v; settings.winMode = v; },
+  yakuSel: v => { toggleIn(ui.form.yakuSel, v); },
+  yakumanSel: v => { toggleIn(ui.form.yakumanSel, v); },
+  nakiToggle: () => { ui.form.naki = !ui.form.naki; },
+  fuSel: v => { Object.assign(ui.form, { fu: Number(v), fuTouched: true }); },
+  cnt: v => {
+    const [key, step] = v.split(':');
+    ui.form[key] = Math.max(0, ui.form[key] + Number(step));
+  },
+  confirmWin: () => {
+    const f = ui.form;
+    const r = calcWinForm(f);
+    if (!r.ok) return;
+    commitRound(f, Object.assign(roundBase(f), {
+      type: 'win', deltas: r.deltas, chips: r.chips,
+      winner: f.winner, loser: f.tsumo ? null : f.loser, tsumo: f.tsumo,
+      hand: f.hand.slice(), melds: clone(f.melds), winTile: f.winTile, flags: clone(f.flags),
+      dora: { dora: f.dora, aka: f.aka, ura: f.ura, kita: f.kita },
+      mode: f.mode, yakuSel: f.yakuSel.slice(), yakumanSel: f.yakumanSel.slice(), naki: f.naki,
+      fu: f.fu, fuTouched: f.fuTouched, manual: clone(f.manual), ippatsuChip: f.ippatsuChip,
+      result: { yaku: r.yaku, han: r.han, fu: r.fu, label: r.label, points: r.points },
+    }));
+  },
+  confirmDraw: () => {
+    const f = ui.form;
+    commitRound(f, Object.assign(roundBase(f), {
+      type: 'draw', tenpai: f.tenpai.slice(), chips: new Array(game.players).fill(0),
+      deltas: settleDraw({ players: game.players, tenpai: f.tenpai, riichi: f.riichi }),
+    }));
+  },
+};
+
+const INPUTS = {
+  manual: el => {
+    ui.form.manual[el.dataset.k] = el.value;
+    const result = calcWinForm(ui.form);
+    document.getElementById('winResult').innerHTML = renderWinResult(result);
+    document.querySelector('[data-a="confirmWin"]').disabled = !result.ok;
+  },
+  setupName: el => {
+    ui.setup.names[Number(el.dataset.i)] = el.value;
+    document.querySelector(`[data-a="setupChiicha"][data-v="${el.dataset.i}"]`).textContent = el.value;
+  },
+  set: el => {
+    const s = settings[el.dataset.players];
+    const key = el.dataset.k;
+    if (el.type === 'checkbox') { s[key] = el.checked; return; }
+    const value = Number(el.value);
+    if (!Number.isFinite(value)) return;
+    if (key === 'uma') s.uma[Number(el.dataset.i)] = value;
+    else s[key] = value;
+    el.value = value; // 空欄にしたときに、保存した値（0）を見せる
+  },
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]');
+  if (!el || el.disabled) return;
+  if (ui.form && ui.form.msg) ui.form.msg = null;
+  ACTIONS[el.dataset.a](el.dataset.v);
+  save();
+  render();
+});
+// 入力欄では render() を呼ばない。欄を作り直すとカーソルが先頭に戻り、
+// ボタンを作り直すと、欄から直接ボタンを押したときのタップが無視されるため
+function handleInput(e, isTarget) {
+  const el = e.target.closest('[data-in]');
+  if (!el || !isTarget(el.dataset.in)) return;
+  INPUTS[el.dataset.in](el);
+  save();
+}
+// 設定の数値は、打っている途中の値（「-」だけなど）を保存しないよう、欄を離れたときに反映する
+document.addEventListener('input', e => handleInput(e, name => name !== 'set'));
+document.addEventListener('change', e => handleInput(e, name => name === 'set'));
+
+render();
+
+// ファイルを直接開いたとき（file:）は使えないので登録しない
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(e => console.error('オフライン用の準備に失敗しました', e));
+}
+</script>
+</body>
+</html>
