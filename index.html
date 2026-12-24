@@ -584,7 +584,14 @@ const signed = v => (v > 0 ? `<span class="plus">+${v}</span>` : v < 0 ? `<span 
 let settings = loadJSON(LS_SETTINGS) || clone(DEFAULT_SETTINGS);
 let game = loadJSON(LS_GAME);
 let pastGames = loadJSON(LS_HISTORY) || [];
-const ui = { tab: 'game', form: null, setup: { players: 4, names: ['A', 'B', 'C', 'D'], chiicha: 0 } };
+// 開き直しても名前が変わらないよう、直前の半荘の参加者から始める（合計は名前で足すため）
+const lastGame = pastGames[pastGames.length - 1];
+const ui = {
+  tab: 'game', form: null,
+  setup: lastGame
+    ? { players: lastGame.players, names: lastGame.names.slice(), chiicha: lastGame.chiicha }
+    : { players: 4, names: ['A', 'B', 'C', 'D'], chiicha: 0 },
+};
 
 function save() {
   localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
@@ -1125,12 +1132,38 @@ function renderHistory() {
     <details style="margin-top:8px"><summary style="padding:12px 0">局ごとの記録を見る</summary>${renderRounds(g, false)}</details></div>`).reverse().join('');
 }
 
+// 半荘ごとに席や人数が変わっても足せるよう、名前で同じ人とみなす
+function totalsByName(games) {
+  const totals = new Map();
+  games.forEach(g => {
+    const fs = scoresOf(g);
+    const chips = currentChips(g);
+    g.names.forEach((name, p) => {
+      const sum = totals.get(name) || { name, count: 0, score: 0, chips: 0 };
+      sum.count += 1;
+      sum.score = Math.round((sum.score + fs[p].score) * 10) / 10; // 小数の誤差をためない
+      sum.chips += chips[p];
+      totals.set(name, sum);
+    });
+  });
+  return [...totals.values()].sort((a, b) => b.score - a.score);
+}
+
+function renderTotals() {
+  const games = game && game.ended ? [...pastGames, game] : pastGames;
+  if (games.length < 2) return ''; // 1半荘だけなら最終結果と同じなので出さない
+  return `<div class="card"><h2>合計（終了した${games.length}半荘）</h2><table>
+    <tr><th>名前</th><th>半荘数</th><th>スコア</th><th>チップ</th></tr>
+    ${totalsByName(games).map(s => `<tr><td>${esc(s.name)}</td><td>${s.count}</td><td>${scoreText(s)}</td><td>${chipText(s.chips)}</td></tr>`).join('')}
+  </table><div class="note">同じ名前を同じ人として足しています。<br>対局中の半荘は含みません。</div></div>`;
+}
+
 function renderScore() {
   if (!game && !pastGames.length) return '<div class="card">対局はまだ始まっていません。</div>';
   const current = game ? `${renderCurrentScore()}
   <div class="card"><h2>局ごとの記録（タップで編集）</h2>${renderRounds(game, true)}</div>` : '';
   const clearable = pastGames.length > 0 || game.ended;
-  return `${current}${renderHistory()}
+  return `${renderTotals()}${current}${renderHistory()}
   ${clearable ? '<div class="row"><button class="btn danger wide" data-a="clearScore">スコアをクリア</button></div>' : ''}`;
 }
 /* ---------- 設定 ---------- */
