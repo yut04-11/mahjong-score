@@ -44,6 +44,10 @@ h2{font-size:14px;color:var(--amber);margin:0 0 10px}
 .player .pts{font-size:22px;font-weight:700;margin-top:6px;font-variant-numeric:tabular-nums}
 .big{font-size:20px;font-weight:700}
 .tiles{display:flex;flex-wrap:wrap;gap:4px;align-items:flex-end}
+/* 牌を続けて押している間に牌パネルが下へずれないよう、手牌2段分と案内2行分の高さを空けておく */
+.hand-area{min-height:108px;align-content:flex-start}
+.hand-guide{min-height:40px;line-height:20px;margin-top:8px;font-size:13px;color:var(--sub)}
+.hand-guide.active{color:var(--amber)}.hand-guide.bad{color:var(--bad)}
 .tile{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:32px;height:44px;padding:0;background:#f4f1ea;border:2px solid #f4f1ea;border-radius:5px;font-weight:700;font-size:17px;line-height:1;font-family:inherit;cursor:pointer}
 .tile small{font-size:10px;font-weight:400;margin-top:2px}
 .tile.m{color:#b3261e}.tile.p{color:#1f4e9c}.tile.s{color:#1d6b3a}.tile.z{color:#222}.tile.z.g{color:#1d6b3a}.tile.z.r{color:#b3261e}
@@ -59,6 +63,9 @@ table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:ta
 th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
 th:first-child,td:first-child{text-align:left}
 th{color:var(--sub);font-weight:400}
+/* 名前の真下にその人の増減が来るよう、列の幅と寄せ方をそろえる */
+.delta-table{table-layout:fixed}
+.delta-table th,.delta-table td,.delta-table th:first-child,.delta-table td:first-child{text-align:center;overflow-wrap:anywhere}
 .round{display:block;width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px;color:var(--text);font-size:14px;cursor:pointer}
 .round .deltas{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;font-variant-numeric:tabular-nums}
 input[type=text],input[type=number]{height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:16px;padding:0 10px;width:100%}
@@ -513,6 +520,7 @@ window.MJ = { parseTiles, calcHand, settleWin, settleDraw, settleChips, finalSco
 const LS_SETTINGS = 'mj.settings';
 const LS_GAME = 'mj.game';
 const LS_HISTORY = 'mj.history'; // 終了した半荘（［スコアをクリア］を押すまで残す）
+const LS_FORM = 'mj.form'; // 入力途中の上がり・流局（読み込み直されても続きから入れられるように）
 const DEFAULT_SETTINGS = {
   4: { start: 25000, ret: 30000, uma: [20, 10, -10, -20], kiriage: true, doubleYakuman: false, chipValue: 0 },
   3: { start: 35000, ret: 40000, uma: [10, 0, -10], tsumoson: false, kiriage: true, doubleYakuman: false, chipValue: 0 },
@@ -530,7 +538,6 @@ const MODE_SHORT = { auto: '自動', yaku: '役', manual: '点数' };
 // 役で選択モードの役。naki: 鳴いたときの翻（0 は門前限定）。need: 押せる条件
 const YAKU_DEFS = [
   { key: 'ippatsu', name: '一発', han: 1, naki: 0, need: 'riichi' },
-  { key: 'menzenTsumo', name: '門前清自摸和', han: 1, naki: 0, need: 'tsumo' },
   { key: 'pinfu', name: '平和', han: 1, naki: 0 },
   { key: 'tanyao', name: '断么九', han: 1, naki: 1 },
   { key: 'iipeikou', name: '一盃口', han: 1, naki: 0 },
@@ -587,7 +594,7 @@ let pastGames = loadJSON(LS_HISTORY) || [];
 // 開き直しても名前が変わらないよう、直前の半荘の参加者から始める（合計は名前で足すため）
 const lastGame = pastGames[pastGames.length - 1];
 const ui = {
-  tab: 'game', form: null,
+  tab: 'game', form: game ? loadJSON(LS_FORM) : null,
   setup: lastGame
     ? { players: lastGame.players, names: lastGame.names.slice(), chiicha: lastGame.chiicha }
     : { players: 4, names: ['A', 'B', 'C', 'D'], chiicha: 0 },
@@ -597,6 +604,8 @@ function save() {
   localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
   if (game) localStorage.setItem(LS_GAME, JSON.stringify(game));
   else localStorage.removeItem(LS_GAME);
+  if (ui.form) localStorage.setItem(LS_FORM, JSON.stringify(ui.form));
+  else localStorage.removeItem(LS_FORM);
   localStorage.setItem(LS_HISTORY, JSON.stringify(pastGames));
 }
 
@@ -687,6 +696,23 @@ function renderGame() {
   ${actions}`;
 }
 
+/* ---------- 入力画面の共通 ---------- */
+// 入力した中身だけを文字列にする（モードの切り替えなど、消えても困らないものは含めない）
+function formContent(f) {
+  if (f.kind === 'draw') return JSON.stringify([f.abortive, f.tenpai, f.riichi]);
+  const flags = FLAG_DEFS.map(([key]) => key).filter(key => f.flags[key]);
+  return JSON.stringify([
+    f.winner, f.tsumo, f.loser, f.riichi, f.hand, f.melds, f.winTile, flags,
+    f.dora, f.aka, f.ura, f.kita, f.yakuSel, f.yakumanSel, f.naki, f.fuTouched && f.fu, f.manual, f.ippatsuChip,
+  ]);
+}
+
+function openForm(f) {
+  f.opened = formContent(f); // キャンセルのときに、入力があるかを比べるため
+  ui.form = f;
+  window.scrollTo(0, 0);
+}
+
 /* ---------- 上がり入力 ---------- */
 function newWinForm() {
   return {
@@ -769,6 +795,8 @@ function calcYakuMode(f, r) {
   const yaku = [];
   // 立直は自動と同じく、リーチした人の選択から付ける（ダブル立直を選んだときは付けない）
   if (!f.naki && f.riichi.includes(f.winner) && !f.yakuSel.includes('doubleRiichi')) yaku.push({ name: '立直', han: 1 });
+  // 鳴いていないツモには必ず付く役なので、選び忘れないよう自動で付ける
+  if (!f.naki && f.tsumo) yaku.push({ name: '門前清自摸和', han: 1 });
   YAKU_DEFS.filter(d => f.yakuSel.includes(d.key)).forEach(d => yaku.push({ name: d.name, han: f.naki ? d.naki : d.han }));
   if (!yaku.length) return { ok: false, reason: '役を選んでください' };
   [['ドラ', f.dora], ['赤ドラ', f.aka], ['裏ドラ', f.ura], ['北', f.kita]].forEach(([name, n]) => { if (n) yaku.push({ name, han: n }); });
@@ -858,14 +886,25 @@ function counterHTML(key, label, value, enabled = true) {
     <button class="btn small" data-a="cnt" data-v="${key}:1" ${enabled ? '' : 'disabled'}>＋</button></div>`;
 }
 
+function deltaTable(deltas) {
+  return `<table class="delta-table"><tr>${playerIdx().map(p => `<th>${esc(game.names[p])}</th>`).join('')}</tr>
+    <tr>${deltas.map(d => `<td>${signed(d)}</td>`).join('')}</tr></table>`;
+}
+
 function renderWinResult(result) {
   if (!result.ok) return `<div class="err">${esc(result.reason)}</div>`;
   return `
       ${result.yaku.map(y => `<div class="yaku"><span>${y.name}</span><span>${typeof y.han === 'number' ? y.han + '翻' : y.han}</span></div>`).join('')}
       <div class="row" style="margin-top:10px"><span class="big">${resultTitle(result)}</span><span class="big wide" style="text-align:right">${result.points}</span></div>
-      <table style="margin-top:8px"><tr>${playerIdx().map(p => `<th>${esc(game.names[p])}</th>`).join('')}</tr>
-      <tr>${result.deltas.map(d => `<td style="text-align:left">${signed(d)}</td>`).join('')}</tr></table>
+      <div style="margin-top:8px">${deltaTable(result.deltas)}</div>
       ${result.chips.some(c => c) ? `<div class="note">チップ: ${playerIdx().map(p => `${esc(game.names[p])} ${result.chips[p] > 0 ? '+' : ''}${result.chips[p]}`).join(' ／ ')}</div>` : ''}`;
+}
+
+// 案内・鳴きの指示・エラーは同じ場所に出す（行が増えると牌パネルがずれるため）
+function handGuide(f) {
+  if (f.msg) return `<div class="hand-guide bad">${esc(f.msg)}</div>`;
+  if (f.meldMode) return `<div class="hand-guide active">${f.meldMode === 'chi' ? '順子の一番小さい牌' : '鳴いた牌'}を下から選んでください</div>`;
+  return '<div class="hand-guide">最後に足した牌が上がり牌になります（琥珀色の枠）。<br>副露はタップで外せます。</div>';
 }
 
 function renderWin() {
@@ -893,16 +932,14 @@ function renderWin() {
     : f.mode === 'manual' ? renderManualBody(f, winnerRiichi)
     : `
   <div class="card"><h2>3. 手牌（${total}／14枚）</h2>
-    <div class="tiles" style="min-height:48px">${handTiles}${melds}</div>
+    <div class="tiles hand-area">${handTiles}${melds}</div>
     <div class="row">
       <span class="note" style="margin:0">手牌をタップすると</span>
       <button class="btn small ${f.tapMode === 'remove' ? 'on' : ''}" data-a="tapMode" data-v="remove">外す</button>
       <button class="btn small ${f.tapMode === 'win' ? 'on' : ''}" data-a="tapMode" data-v="win">上がり牌にする</button>
     </div>
-    <div class="note">最後に足した牌が上がり牌になります（琥珀色の枠）。副露はタップで外せます。</div>
     <div class="row"><span class="note" style="margin:0">鳴き</span>${meldButtons}<button class="btn small danger" data-a="clearHand">全部消す</button></div>
-    ${f.meldMode ? `<div class="note" style="color:var(--amber)">${f.meldMode === 'chi' ? '順子の一番小さい牌' : '鳴いた牌'}を下から選んでください</div>` : ''}
-    ${f.msg ? `<div class="err">${esc(f.msg)}</div>` : ''}
+    ${handGuide(f)}
     <div class="panel" style="margin-top:10px">${panel.join('')}</div>
   </div>
   <div class="card"><h2>4. 状況役</h2><div class="row">${flags}</div>
@@ -961,7 +998,7 @@ function renderYakuBody(f, winnerRiichi, sanma) {
       <span class="note" style="margin:0">オンで食い下がり（括弧の翻）・門前限定は押せない</span></div>
     ${groups}
     <div class="note">役満</div><div class="row">${yakuman}</div>
-    <div class="note">立直はリーチした人の選択から自動で付きます（鳴いていないとき）。</div>
+    <div class="note">鳴いていないときは、立直（リーチした人の選択から）と門前清自摸和（ツモ）が自動で付きます。</div>
   </div>
   <div class="card"><h2>4. 符</h2><div class="row">${fuButtons}</div>
     <div class="note">${fuDisabled ? '5翻以上・役満では符を使いません。' : '初期値は30符。符を選ぶまでは、平和ツモは20符、七対子は25符になります。'}</div></div>
@@ -1008,19 +1045,30 @@ function addMeld(f, type, t) {
 
 /* ---------- 流局入力 ---------- */
 function newDrawForm() {
-  return { kind: 'draw', editIndex: null, ctx: clone(game.current), tenpai: [], riichi: [] };
+  return { kind: 'draw', editIndex: null, ctx: clone(game.current), abortive: false, tenpai: [], riichi: [] };
+}
+
+// リーチした人は必ずテンパイしているので、選び忘れても数える。途中流局は罰符がない
+function tenpaiOf(f) {
+  if (f.abortive) return [];
+  return playerIdx().filter(p => f.tenpai.includes(p) || f.riichi.includes(p));
 }
 
 function renderDraw() {
   const f = ui.form;
-  const deltas = settleDraw({ players: game.players, tenpai: f.tenpai, riichi: f.riichi });
+  const tenpai = tenpaiOf(f);
+  const deltas = settleDraw({ players: game.players, tenpai, riichi: f.riichi });
+  const tenpaiCard = f.abortive ? '' : `
+  <div class="card"><h2>テンパイした人</h2><div class="row">${playerButtons('fTenpai', tenpai, { multi: true })}</div>
+    <div class="note">リーチした人は、自動でテンパイになります。</div></div>`;
   return `
-  <div class="card"><h2>テンパイした人</h2><div class="row">${playerButtons('fTenpai', f.tenpai, { multi: true })}</div>
-    <div class="note">途中流局（九種九牌など）は、テンパイ0人で入力します。</div></div>
+  <div class="card"><h2>流局の種類</h2><div class="row">
+      <button class="btn ${!f.abortive ? 'on' : ''}" data-a="fAbortive" data-v="0">通常の流局</button>
+      <button class="btn ${f.abortive ? 'on' : ''}" data-a="fAbortive" data-v="1">途中流局</button>
+    </div>
+    ${f.abortive ? '<div class="note">九種九牌など。罰符はありません。<br>親はそのままで、本場が1つ増えます。</div>' : ''}</div>${tenpaiCard}
   <div class="card"><h2>リーチした人</h2><div class="row">${playerButtons('fRiichi', f.riichi, { multi: true })}</div></div>
-  <div class="card"><h2>結果</h2>
-    <table><tr>${playerIdx().map(p => `<th>${esc(game.names[p])}</th>`).join('')}</tr>
-    <tr>${deltas.map(d => `<td style="text-align:left">${signed(d)}</td>`).join('')}</tr></table></div>
+  <div class="card"><h2>結果</h2>${deltaTable(deltas)}</div>
   <div class="sticky-actions">
     <button class="btn" data-a="cancel">キャンセル</button>
     ${f.editIndex != null ? '<button class="btn danger" data-a="deleteRound">削除</button>' : ''}
@@ -1037,42 +1085,44 @@ function roundBase(f) {
 function commitRound(f, record) {
   if (f.editIndex == null) {
     game.rounds.push(record);
-    advance(record);
+    game.current = nextState(record);
   } else {
-    // 編集では後の局の親・本場・供託を直さない（仕様 2.4）
+    // 直前の局だけ、今の親・本場・供託も直す。それより前の局では直さない（仕様 2.4）
+    // 進み方が変わらない編集では、対局画面で手で直した値を残す
+    const next = nextState(record);
+    const before = nextState(game.rounds[f.editIndex]);
+    if (isLastRound(f.editIndex) && JSON.stringify(next) !== JSON.stringify(before)) game.current = next;
     game.rounds[f.editIndex] = record;
   }
   ui.form = null;
 }
 
-function advance(rec) {
-  const cur = game.current;
-  const keepOya = rec.type === 'win' ? rec.winner === rec.oya : rec.tenpai.includes(rec.oya);
-  if (rec.type === 'win') {
-    cur.kyoutaku = 0;
-    cur.honba = keepOya ? rec.honba + 1 : 0;
-  } else {
-    cur.kyoutaku = rec.kyoutaku + rec.riichi.length;
-    cur.honba = rec.honba + 1;
-  }
-  cur.wind = rec.wind;
-  cur.oya = rec.oya;
-  if (!keepOya) {
-    cur.oya = (rec.oya + 1) % game.players;
-    if (cur.oya === game.chiicha) cur.wind = (rec.wind + 1) % 4;
-  }
+const isLastRound = index => index === game.rounds.length - 1;
+
+/** その局の結果から決まる、次の局の場風・親・本場・供託 */
+function nextState(rec) {
+  const isWin = rec.type === 'win';
+  const keepOya = isWin ? rec.winner === rec.oya : rec.abortive || rec.tenpai.includes(rec.oya);
+  const oya = keepOya ? rec.oya : (rec.oya + 1) % game.players;
+  return {
+    wind: !keepOya && oya === game.chiicha ? (rec.wind + 1) % 4 : rec.wind,
+    oya,
+    honba: isWin && !keepOya ? 0 : rec.honba + 1,
+    kyoutaku: isWin ? 0 : rec.kyoutaku + rec.riichi.length,
+  };
 }
 
 function formFromRecord(rec, index) {
   const ctx = { wind: rec.wind, oya: rec.oya, honba: rec.honba, kyoutaku: rec.kyoutaku };
-  if (rec.type === 'draw') return { kind: 'draw', editIndex: index, ctx, tenpai: rec.tenpai.slice(), riichi: rec.riichi.slice() };
+  if (rec.type === 'draw') return { kind: 'draw', editIndex: index, ctx, abortive: !!rec.abortive, tenpai: rec.tenpai.slice(), riichi: rec.riichi.slice() };
   return {
     kind: 'win', editIndex: index, ctx,
     winner: rec.winner, tsumo: rec.tsumo, loser: rec.loser, riichi: rec.riichi.slice(),
     hand: rec.hand.slice(), melds: clone(rec.melds), winTile: rec.winTile, meldMode: null, tapMode: 'remove',
     flags: clone(rec.flags), dora: rec.dora.dora, aka: rec.dora.aka, ura: rec.dora.ura, kita: rec.dora.kita, msg: null,
     // モードを足す前の記録には mode などがないため、自動モードの初期値で補う
-    mode: rec.mode || 'auto', yakuSel: (rec.yakuSel || []).slice(), yakumanSel: (rec.yakumanSel || []).slice(),
+    // 前の版で選べた門前清自摸和は、自動で付くようになったので外す
+    mode: rec.mode || 'auto', yakuSel: (rec.yakuSel || []).filter(key => key !== 'menzenTsumo'), yakumanSel: (rec.yakumanSel || []).slice(),
     naki: !!rec.naki, fu: rec.fu || DEFAULT_FU, fuTouched: !!rec.fuTouched,
     manual: rec.manual ? clone(rec.manual) : { ron: '', ko: '', oya: '' }, ippatsuChip: rec.ippatsuChip || 0,
   };
@@ -1080,6 +1130,7 @@ function formFromRecord(rec, index) {
 
 /* ---------- スコア ---------- */
 function roundSummary(r, g) {
+  if (r.abortive) return '途中流局';
   if (r.type === 'draw') return `流局（テンパイ: ${r.tenpai.length ? r.tenpai.map(p => esc(g.names[p])).join('・') : 'なし'}）`;
   const how = r.tsumo ? 'ツモ' : `ロン ← ${esc(g.names[r.loser])}`;
   const res = r.result;
@@ -1242,8 +1293,8 @@ const ACTIONS = {
   windNext: () => { game.current.wind = (game.current.wind + 1) % 4; },
   honba: v => { game.current.honba = Math.max(0, game.current.honba + Number(v)); },
   kyoutaku: v => { game.current.kyoutaku = Math.max(0, game.current.kyoutaku + Number(v)); },
-  openWin: () => { ui.form = newWinForm(); window.scrollTo(0, 0); },
-  openDraw: () => { ui.form = newDrawForm(); window.scrollTo(0, 0); },
+  openWin: () => { openForm(newWinForm()); },
+  openDraw: () => { openForm(newDrawForm()); },
   endGame: () => {
     if (!confirm('半荘を終了して、最終スコアを出しますか？')) return;
     game.ended = true;
@@ -1261,18 +1312,27 @@ const ACTIONS = {
     pastGames = [];
     if (game && game.ended) closeGame();
   },
-  cancel: () => { ui.form = null; },
-  editRound: v => { ui.form = formFromRecord(game.rounds[Number(v)], Number(v)); window.scrollTo(0, 0); },
+  cancel: () => {
+    if (formContent(ui.form) !== ui.form.opened && !confirm('入力した内容を消して戻りますか？')) return;
+    ui.form = null;
+  },
+  editRound: v => { openForm(formFromRecord(game.rounds[Number(v)], Number(v))); },
   deleteRound: () => {
-    if (!confirm('この局の記録を削除しますか？（後の局の親・本場・供託は自動では直りません）')) return;
-    game.rounds.splice(ui.form.editIndex, 1);
+    const index = ui.form.editIndex;
+    const last = isLastRound(index);
+    const effect = last ? '親・本場・供託も、この局の始まりに戻ります' : '後の局の親・本場・供託は自動では直りません';
+    if (!confirm(`この局の記録を削除しますか？（${effect}）`)) return;
+    const { wind, oya, honba, kyoutaku } = game.rounds[index];
+    if (last) game.current = { wind, oya, honba, kyoutaku };
+    game.rounds.splice(index, 1);
     ui.form = null;
   },
   fWinner: v => { ui.form.winner = Number(v); },
   fTsumo: v => { ui.form.tsumo = v === '1'; },
   fLoser: v => { ui.form.loser = Number(v); },
   fRiichi: v => { toggleIn(ui.form.riichi, Number(v)); },
-  fTenpai: v => { toggleIn(ui.form.tenpai, Number(v)); },
+  fTenpai: v => { if (!ui.form.riichi.includes(Number(v))) toggleIn(ui.form.tenpai, Number(v)); },
+  fAbortive: v => { ui.form.abortive = v === '1'; },
   addTile: v => { addTile(ui.form, Number(v)); },
   handTap: v => {
     const f = ui.form;
@@ -1311,9 +1371,10 @@ const ACTIONS = {
   },
   confirmDraw: () => {
     const f = ui.form;
+    const tenpai = tenpaiOf(f);
     commitRound(f, Object.assign(roundBase(f), {
-      type: 'draw', tenpai: f.tenpai.slice(), chips: new Array(game.players).fill(0),
-      deltas: settleDraw({ players: game.players, tenpai: f.tenpai, riichi: f.riichi }),
+      type: 'draw', abortive: f.abortive, tenpai, chips: new Array(game.players).fill(0),
+      deltas: settleDraw({ players: game.players, tenpai, riichi: f.riichi }),
     }));
   },
 };
